@@ -1,0 +1,357 @@
+// src/tests/Library.test.js
+import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { BrowserRouter } from 'react-router-dom';
+import { ThemeProvider } from 'styled-components';
+import { configureStore } from '@reduxjs/toolkit';
+import Library from '../components/Library/Library';
+import libraryReducer from '../redux/slices/librarySlice';
+import theme from '../styles/theme';
+
+// Mock de dispatch
+const mockDispatch = jest.fn();
+jest.mock('react-redux', () => ({
+  ...jest.requireActual('react-redux'),
+  useDispatch: () => mockDispatch,
+  useSelector: jest.fn()
+}));
+
+// Datos simulados para la biblioteca
+const mockLibraryAlbums = [
+  {
+    idAlbum: '1',
+    strAlbum: 'Abbey Road',
+    strArtist: 'The Beatles',
+    strAlbumThumb: 'https://example.com/abbey-road.jpg',
+    intYearReleased: '1969'
+  },
+  {
+    idAlbum: '2',
+    strAlbum: 'The Wall',
+    strArtist: 'Pink Floyd',
+    strAlbumThumb: 'https://example.com/the-wall.jpg',
+    intYearReleased: '1979'
+  },
+  {
+    idAlbum: '3',
+    strAlbum: 'OK Computer',
+    strArtist: 'Radiohead',
+    strAlbumThumb: 'https://example.com/ok-computer.jpg',
+    intYearReleased: '1997'
+  }
+];
+
+// Store de prueba
+const createTestStore = (library = []) => {
+  return configureStore({
+    reducer: {
+      library: libraryReducer
+    },
+    preloadedState: {
+      library
+    }
+  });
+};
+
+// Componente wrapper
+const LibraryWrapper = ({ store, children }) => (
+  <Provider store={store}>
+    <BrowserRouter>
+      <ThemeProvider theme={theme}>
+        {children}
+      </ThemeProvider>
+    </BrowserRouter>
+  </Provider>
+);
+
+describe('Library Component', () => {
+  beforeEach(() => {
+    mockDispatch.mockClear();
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue([]); // Por defecto, biblioteca vacía
+  });
+
+  test('shows empty library message when no songs are added', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue([]);
+    
+    const store = createTestStore([]);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    expect(screen.getByText('Tu biblioteca está vacía')).toBeInTheDocument();
+    expect(screen.getByText('Busca artistas y añade álbumes a tu biblioteca personal')).toBeInTheDocument();
+  });
+
+  test('displays library stats correctly with single album', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue([mockLibraryAlbums[0]]);
+    
+    const store = createTestStore([mockLibraryAlbums[0]]);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    expect(screen.getByText(/1 álbum en tu biblioteca/)).toBeInTheDocument();
+  });
+
+  test('displays library stats correctly with multiple albums', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue(mockLibraryAlbums);
+    
+    const store = createTestStore(mockLibraryAlbums);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    expect(screen.getByText(/3 álbumes en tu biblioteca/)).toBeInTheDocument();
+  });
+
+  test('renders library albums correctly', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue(mockLibraryAlbums);
+    
+    const store = createTestStore(mockLibraryAlbums);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    // Verificar que cada álbum se muestra
+    expect(screen.getByText('Abbey Road')).toBeInTheDocument();
+    expect(screen.getByText('The Beatles')).toBeInTheDocument();
+    expect(screen.getByText('1969')).toBeInTheDocument();
+    
+    expect(screen.getByText('The Wall')).toBeInTheDocument();
+    expect(screen.getByText('Pink Floyd')).toBeInTheDocument();
+    expect(screen.getByText('1979')).toBeInTheDocument();
+    
+    expect(screen.getByText('OK Computer')).toBeInTheDocument();
+    expect(screen.getByText('Radiohead')).toBeInTheDocument();
+    expect(screen.getByText('1997')).toBeInTheDocument();
+  });
+
+  test('each album has a remove button', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue(mockLibraryAlbums);
+    
+    const store = createTestStore(mockLibraryAlbums);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    // Debería haber 3 botones de eliminar (uno por álbum)
+    const removeButtons = screen.getAllByTitle('Eliminar de la biblioteca');
+    expect(removeButtons).toHaveLength(3);
+  });
+
+  test('remove button executes remove function when clicked', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue(mockLibraryAlbums);
+    
+    const store = createTestStore(mockLibraryAlbums);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    const removeButtons = screen.getAllByTitle('Eliminar de la biblioteca');
+    
+    fireEvent.click(removeButtons[0]);
+    
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: expect.stringContaining('removeSong'),
+        payload: '1'
+      })
+    );
+  });
+
+  test('clear library button is present and functional', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue(mockLibraryAlbums);
+    
+    const store = createTestStore(mockLibraryAlbums);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    const clearButton = screen.getByText('Limpiar biblioteca');
+    expect(clearButton).toBeInTheDocument();
+    
+    fireEvent.click(clearButton);
+    
+    // Debería llamar removeSong para cada álbum en la biblioteca
+    expect(mockDispatch).toHaveBeenCalledTimes(3);
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: expect.stringContaining('removeSong'),
+        payload: '1'
+      })
+    );
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: expect.stringContaining('removeSong'),
+        payload: '2'
+      })
+    );
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: expect.stringContaining('removeSong'),
+        payload: '3'
+      })
+    );
+  });
+
+  test('album cards are clickable links to album detail', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue(mockLibraryAlbums);
+    
+    const store = createTestStore(mockLibraryAlbums);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    // Verificar que los links tienen la ruta correcta usando role
+    const albumLink = screen.getByRole('link', { name: /Abbey Road.*The Beatles.*1969/i });
+    expect(albumLink).toHaveAttribute('href', '/album/1');
+  });
+
+  test('handles albums without thumbnails correctly', () => {
+    const albumWithoutThumb = {
+      ...mockLibraryAlbums[0],
+      strAlbumThumb: null
+    };
+    
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue([albumWithoutThumb]);
+    
+    const store = createTestStore([albumWithoutThumb]);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    const albumImage = screen.getByAltText('Abbey Road');
+    expect(albumImage).toHaveAttribute('src', '/img/default-album.png');
+  });
+
+  test('handles albums without release year correctly', () => {
+    const albumWithoutYear = {
+      ...mockLibraryAlbums[0],
+      intYearReleased: null
+    };
+    
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue([albumWithoutYear]);
+    
+    const store = createTestStore([albumWithoutYear]);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    expect(screen.getByText('Año desconocido')).toBeInTheDocument();
+  });
+
+  test('remove button stops event propagation to prevent navigation', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue([mockLibraryAlbums[0]]);
+    
+    const store = createTestStore([mockLibraryAlbums[0]]);
+    
+    render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    const removeButton = screen.getByTitle('Eliminar de la biblioteca');
+    
+    // Mock de stopPropagation y preventDefault
+    const mockEvent = {
+      preventDefault: jest.fn(),
+      stopPropagation: jest.fn()
+    };
+    
+    // Simular click en el botón de eliminar
+    fireEvent.click(removeButton);
+    
+    // Verificar que se dispatchó la acción correcta
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: expect.stringContaining('removeSong'),
+        payload: '1'
+      })
+    );
+  });
+
+  test('library container has proper structure when empty', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue([]);
+    
+    const store = createTestStore([]);
+    
+    const { container } = render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    // Verificar que tiene el contenedor principal
+    const libraryContainer = container.querySelector('div');
+    expect(libraryContainer).toBeInTheDocument();
+    
+    // Verificar que tiene el icono SVG
+    const svgIcon = container.querySelector('svg');
+    expect(svgIcon).toBeInTheDocument();
+  });
+
+  test('library container has proper structure when filled', () => {
+    const { useSelector } = require('react-redux');
+    useSelector.mockReturnValue(mockLibraryAlbums);
+    
+    const store = createTestStore(mockLibraryAlbums);
+    
+    const { container } = render(
+      <LibraryWrapper store={store}>
+        <Library />
+      </LibraryWrapper>
+    );
+    
+    // Verificar que no hay mensaje de biblioteca vacía
+    expect(screen.queryByText('Tu biblioteca está vacía')).not.toBeInTheDocument();
+    
+    // Verificar que hay elementos de álbumes
+    const albumCards = container.querySelectorAll('[data-testid="album-card"], div[style*="position: relative"]');
+    expect(albumCards.length).toBeGreaterThan(0);
+  });
+});

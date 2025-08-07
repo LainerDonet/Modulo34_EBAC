@@ -1,0 +1,340 @@
+// src/tests/App.test.js
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
+import { configureStore } from '@reduxjs/toolkit';
+import App from '../App';
+import libraryReducer from '../redux/slices/librarySlice';
+import searchReducer from '../redux/slices/searchSlice';
+
+// Mock de la API fetch
+global.fetch = jest.fn();
+
+// Store de prueba
+const createTestStore = (initialState = {}) => {
+  return configureStore({
+    reducer: {
+      library: libraryReducer,
+      search: searchReducer
+    },
+    preloadedState: {
+      library: [],
+      search: {
+        results: [],
+        loading: false,
+        error: null,
+        searchTerm: ''
+      },
+      ...initialState
+    }
+  });
+};
+
+// Datos simulados de la API
+const mockApiResponse = {
+  album: [
+    {
+      idAlbum: '1',
+      strAlbum: 'Abbey Road',
+      strArtist: 'The Beatles',
+      strAlbumThumb: 'https://example.com/abbey-road.jpg',
+      intYearReleased: '1969'
+    },
+    {
+      idAlbum: '2',
+      strAlbum: 'Revolver',
+      strArtist: 'The Beatles',
+      strAlbumThumb: 'https://example.com/revolver.jpg',
+      intYearReleased: '1966'
+    }
+  ]
+};
+
+// Componente wrapper
+const AppWrapper = ({ store, initialRoute = '/' }) => (
+  <Provider store={store}>
+    <MemoryRouter initialEntries={[initialRoute]}>
+      <App />
+    </MemoryRouter>
+  </Provider>
+);
+
+describe('App Integration Tests', () => {
+  let store;
+
+  beforeEach(() => {
+    store = createTestStore();
+    fetch.mockClear();
+  });
+
+  test('renders all main components on home page', () => {
+    render(<AppWrapper store={store} />);
+    
+    // Verificar que el Header se renderiza
+    expect(screen.getByText('Mi reproductor de música')).toBeInTheDocument();
+    
+    // Verificar que la navegación está presente
+    expect(screen.getByText('Inicio')).toBeInTheDocument();
+    expect(screen.getByText('Mi Biblioteca')).toBeInTheDocument();
+    
+    // Verificar que el SearchBar se renderiza
+    expect(screen.getByPlaceholderText('Buscar artista...')).toBeInTheDocument();
+    expect(screen.getByText('Buscar')).toBeInTheDocument();
+    
+    // Verificar que las canciones estáticas se muestran
+    expect(screen.getByText('Heterocomía')).toBeInTheDocument();
+    expect(screen.getByText('Ma Meilleure Ennemie')).toBeInTheDocument();
+    expect(screen.getByText('Not like us')).toBeInTheDocument();
+  });
+
+  test('simulates search flow and displays results', async () => {
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => mockApiResponse
+    });
+    
+    render(<AppWrapper store={store} />);
+    
+    const searchInput = screen.getByPlaceholderText('Buscar artista...');
+    const searchButton = screen.getByText('Buscar');
+    
+    // Simular búsqueda
+    fireEvent.change(searchInput, { target: { value: 'Beatles' } });
+    fireEvent.click(searchButton);
+    
+    // Verificar estado de carga
+    await waitFor(() => {
+      expect(screen.getByText('Buscando...')).toBeInTheDocument();
+    });
+    
+    // Esperar a que se muestren los resultados
+    await waitFor(() => {
+      expect(screen.getByText('Álbumes encontrados (2)')).toBeInTheDocument();
+    });
+    
+    // Verificar que los álbumes se muestran
+    expect(screen.getByText('Abbey Road')).toBeInTheDocument();
+    expect(screen.getByText('Revolver')).toBeInTheDocument();
+    expect(screen.getAllByText('The Beatles')).toHaveLength(2);
+  });
+
+  test('simulates adding songs to library', async () => {
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => mockApiResponse
+    });
+    
+    render(<AppWrapper store={store} />);
+    
+    const searchInput = screen.getByPlaceholderText('Buscar artista...');
+    const searchButton = screen.getByText('Buscar');
+    
+    // Realizar búsqueda
+    fireEvent.change(searchInput, { target: { value: 'Beatles' } });
+    fireEvent.click(searchButton);
+    
+    // Esperar a que aparezcan los resultados
+    await waitFor(() => {
+      expect(screen.getByText('Álbumes encontrados (2)')).toBeInTheDocument();
+    });
+    
+    // Agregar álbum a biblioteca
+    const addButtons = screen.getAllByText('Añadir a biblioteca');
+    fireEvent.click(addButtons[0]);
+    
+    // Verificar que el botón cambió
+    await waitFor(() => {
+      expect(screen.getByText('Ya en biblioteca')).toBeInTheDocument();
+    });
+  });
+
+  test('navigates to library page and shows added songs', async () => {
+    // Configurar store con un álbum en la biblioteca
+    const storeWithLibrary = createTestStore({
+      library: [mockApiResponse.album[0]]
+    });
+    
+    render(<AppWrapper store={storeWithLibrary} initialRoute="/library" />);
+    
+    // Verificar que estamos en la página de biblioteca
+    expect(screen.getByText('Mi biblioteca')).toBeInTheDocument();
+    
+    // Verificar que el álbum se muestra en la biblioteca
+    expect(screen.getByText('Abbey Road')).toBeInTheDocument();
+    expect(screen.getByText('The Beatles')).toBeInTheDocument();
+    expect(screen.getByText(/1 álbum en tu biblioteca/)).toBeInTheDocument();
+  });
+
+  test('shows empty library message when no songs added', () => {
+    render(<AppWrapper store={store} initialRoute="/library" />);
+    
+    expect(screen.getByText('Tu biblioteca está vacía')).toBeInTheDocument();
+    expect(screen.getByText('Busca artistas y añade álbumes a tu biblioteca personal')).toBeInTheDocument();
+  });
+
+  test('navigation between pages works correctly', async () => {
+    render(<AppWrapper store={store} />);
+    
+    // Inicialmente en la página de inicio
+    expect(screen.getByPlaceholderText('Buscar artista...')).toBeInTheDocument();
+    
+    // Navegar a biblioteca
+    const libraryLink = screen.getByText('Mi Biblioteca');
+    fireEvent.click(libraryLink);
+    
+    // Verificar que estamos en la página de biblioteca
+    await waitFor(() => {
+      expect(screen.getByText('Tu biblioteca está vacía')).toBeInTheDocument();
+    });
+    
+    // Navegar de vuelta al inicio
+    const homeLink = screen.getByText('Inicio');
+    fireEvent.click(homeLink);
+    
+    // Verificar que volvimos al inicio
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Buscar artista...')).toBeInTheDocument();
+    });
+  });
+
+  test('handles search errors gracefully', async () => {
+    fetch.mockRejectedValueOnce(new Error('Network error'));
+    
+    render(<AppWrapper store={store} />);
+    
+    const searchInput = screen.getByPlaceholderText('Buscar artista...');
+    const searchButton = screen.getByText('Buscar');
+    
+    // Simular búsqueda que falla
+    fireEvent.change(searchInput, { target: { value: 'FailedArtist' } });
+    fireEvent.click(searchButton);
+    
+    // Esperar a que aparezca el error
+    await waitFor(() => {
+      expect(screen.getByText(/Ocurrió un error al buscar los álbumes/)).toBeInTheDocument();
+    });
+    
+    // Verificar que el botón de reintentar está presente
+    expect(screen.getByText('Reintentar')).toBeInTheDocument();
+  });
+
+  test('retry functionality works after error', async () => {
+    // Primera llamada falla
+    fetch.mockRejectedValueOnce(new Error('Network error'));
+    
+    render(<AppWrapper store={store} />);
+    
+    const searchInput = screen.getByPlaceholderText('Buscar artista...');
+    const searchButton = screen.getByText('Buscar');
+    
+    // Simular búsqueda que falla
+    fireEvent.change(searchInput, { target: { value: 'Beatles' } });
+    fireEvent.click(searchButton);
+    
+    // Esperar error
+    await waitFor(() => {
+      expect(screen.getByText(/Ocurrió un error al buscar los álbumes/)).toBeInTheDocument();
+    });
+    
+    // Segunda llamada exitosa
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => mockApiResponse
+    });
+    
+    // Hacer clic en reintentar
+    const retryButton = screen.getByText('Reintentar');
+    fireEvent.click(retryButton);
+    
+    // Verificar que los resultados aparecen
+    await waitFor(() => {
+      expect(screen.getByText('Álbumes encontrados (2)')).toBeInTheDocument();
+    });
+  });
+
+  test('complete flow: search, add to library, view in library, remove from library', async () => {
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => mockApiResponse
+    });
+    
+    render(<AppWrapper store={store} />);
+    
+    // 1. Realizar búsqueda
+    const searchInput = screen.getByPlaceholderText('Buscar artista...');
+    const searchButton = screen.getByText('Buscar');
+    
+    fireEvent.change(searchInput, { target: { value: 'Beatles' } });
+    fireEvent.click(searchButton);
+    
+    // 2. Esperar resultados y agregar a biblioteca
+    await waitFor(() => {
+      expect(screen.getByText('Álbumes encontrados (2)')).toBeInTheDocument();
+    });
+    
+    const addButton = screen.getAllByText('Añadir a biblioteca')[0];
+    fireEvent.click(addButton);
+    
+    await waitFor(() => {
+      expect(screen.getByText('Ya en biblioteca')).toBeInTheDocument();
+    });
+    
+    // 3. Navegar a biblioteca
+    const libraryLink = screen.getByText('Mi Biblioteca');
+    fireEvent.click(libraryLink);
+    
+    // 4. Verificar que el álbum está en la biblioteca
+    await waitFor(() => {
+      expect(screen.getByText(/1 álbum en tu biblioteca/)).toBeInTheDocument();
+    });
+    expect(screen.getByText('Abbey Road')).toBeInTheDocument();
+    
+    // 5. Eliminar de la biblioteca
+    const removeButton = screen.getByTitle('Eliminar de la biblioteca');
+    fireEvent.click(removeButton);
+    
+    // 6. Verificar que la biblioteca está vacía
+    await waitFor(() => {
+      expect(screen.getByText('Tu biblioteca está vacía')).toBeInTheDocument();
+    });
+  });
+
+  test('handles multiple albums in library correctly', async () => {
+    const storeWithMultipleAlbums = createTestStore({
+      library: mockApiResponse.album
+    });
+    
+    render(<AppWrapper store={storeWithMultipleAlbums} initialRoute="/library" />);
+    
+    // Verificar pluralización correcta
+    expect(screen.getByText(/2 álbumes en tu biblioteca/)).toBeInTheDocument();
+    
+    // Verificar que ambos álbumes se muestran
+    expect(screen.getByText('Abbey Road')).toBeInTheDocument();
+    expect(screen.getByText('Revolver')).toBeInTheDocument();
+    
+    // Verificar que hay botones para limpiar biblioteca
+    expect(screen.getByText('Limpiar biblioteca')).toBeInTheDocument();
+  });
+
+  test('clear library functionality works', async () => {
+    const storeWithMultipleAlbums = createTestStore({
+      library: mockApiResponse.album
+    });
+    
+    render(<AppWrapper store={storeWithMultipleAlbums} initialRoute="/library" />);
+    
+    // Verificar que hay álbumes
+    expect(screen.getByText(/2 álbumes en tu biblioteca/)).toBeInTheDocument();
+    
+    // Limpiar biblioteca
+    const clearButton = screen.getByText('Limpiar biblioteca');
+    fireEvent.click(clearButton);
+    
+    // Verificar que la biblioteca está vacía
+    await waitFor(() => {
+      expect(screen.getByText('Tu biblioteca está vacía')).toBeInTheDocument();
+    });
+  });
+});

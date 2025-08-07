@@ -1,0 +1,261 @@
+// src/tests/redux.test.js
+import libraryReducer, { addSong, removeSong } from '../redux/slices/librarySlice';
+import searchReducer, { fetchSongs, resetResults, clearError } from '../redux/slices/searchSlice';
+import { configureStore } from '@reduxjs/toolkit';
+
+describe('Library Slice', () => {
+  const initialState = [];
+  
+  const mockSong = {
+    idAlbum: '1',
+    strAlbum: 'Test Album',
+    strArtist: 'Test Artist',
+    strAlbumThumb: 'test-thumb.jpg',
+    intYearReleased: '2023'
+  };
+
+  test('should return initial state', () => {
+    const result = libraryReducer(undefined, { type: 'unknown' });
+    expect(result).toEqual([]);
+  });
+
+  test('should add a song to empty library', () => {
+    const result = libraryReducer(initialState, addSong(mockSong));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual(mockSong);
+  });
+
+  test('should not add duplicate song', () => {
+    const stateWithSong = [mockSong];
+    const result = libraryReducer(stateWithSong, addSong(mockSong));
+    expect(result).toHaveLength(1);
+    expect(result).toEqual(stateWithSong);
+  });
+
+  test('should add multiple different songs', () => {
+    const song2 = { ...mockSong, idAlbum: '2', strAlbum: 'Another Album' };
+    let state = libraryReducer(initialState, addSong(mockSong));
+    state = libraryReducer(state, addSong(song2));
+    
+    expect(state).toHaveLength(2);
+    expect(state).toContainEqual(mockSong);
+    expect(state).toContainEqual(song2);
+  });
+
+  test('should remove song by id', () => {
+    const stateWithSong = [mockSong];
+    const result = libraryReducer(stateWithSong, removeSong('1'));
+    expect(result).toHaveLength(0);
+  });
+
+  test('should not affect library when removing non-existent song', () => {
+    const stateWithSong = [mockSong];
+    const result = libraryReducer(stateWithSong, removeSong('999'));
+    expect(result).toEqual(stateWithSong);
+  });
+
+  test('should remove correct song from multiple songs', () => {
+    const song2 = { ...mockSong, idAlbum: '2', strAlbum: 'Another Album' };
+    const stateWithTwoSongs = [mockSong, song2];
+    
+    const result = libraryReducer(stateWithTwoSongs, removeSong('1'));
+    
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual(song2);
+  });
+});
+
+describe('Search Slice', () => {
+  const initialState = {
+    results: [],
+    loading: false,
+    error: null,
+    searchTerm: ''
+  };
+
+  test('should return initial state', () => {
+    const result = searchReducer(undefined, { type: 'unknown' });
+    expect(result).toEqual(initialState);
+  });
+
+  test('should handle resetResults', () => {
+    const stateWithData = {
+      results: [{ idAlbum: '1', strAlbum: 'Test' }],
+      loading: false,
+      error: null,
+      searchTerm: 'test'
+    };
+    
+    const result = searchReducer(stateWithData, resetResults());
+    
+    expect(result).toEqual({
+      results: [],
+      loading: false,
+      error: null,
+      searchTerm: ''
+    });
+  });
+
+  test('should handle clearError', () => {
+    const stateWithError = {
+      ...initialState,
+      error: 'Some error message'
+    };
+    
+    const result = searchReducer(stateWithError, clearError());
+    
+    expect(result).toEqual({
+      ...initialState,
+      error: null
+    });
+  });
+
+  test('should handle fetchSongs pending', () => {
+    const action = { type: fetchSongs.pending.type, meta: { arg: 'Beatles' } };
+    const result = searchReducer(initialState, action);
+    
+    expect(result).toEqual({
+      results: [],
+      loading: true,
+      error: null,
+      searchTerm: 'Beatles'
+    });
+  });
+
+  test('should handle fetchSongs fulfilled', () => {
+    const mockResponse = {
+      album: [
+        { idAlbum: '1', strAlbum: 'Abbey Road', strArtist: 'The Beatles' }
+      ]
+    };
+    
+    const action = { 
+      type: fetchSongs.fulfilled.type, 
+      payload: mockResponse,
+      meta: { arg: 'Beatles' }
+    };
+    
+    const loadingState = {
+      results: [],
+      loading: true,
+      error: null,
+      searchTerm: 'Beatles'
+    };
+    
+    const result = searchReducer(loadingState, action);
+    
+    expect(result).toEqual({
+      results: mockResponse.album,
+      loading: false,
+      error: null,
+      searchTerm: 'Beatles'
+    });
+  });
+
+  test('should handle fetchSongs fulfilled with null album', () => {
+    const mockResponse = { album: null };
+    
+    const action = { 
+      type: fetchSongs.fulfilled.type, 
+      payload: mockResponse,
+      meta: { arg: 'Beatles' }
+    };
+    
+    const result = searchReducer(initialState, action);
+    
+    expect(result.results).toEqual([]);
+    expect(result.loading).toBe(false);
+  });
+
+  test('should handle fetchSongs rejected', () => {
+    const action = { 
+      type: fetchSongs.rejected.type, 
+      payload: 'Network error',
+      meta: { arg: 'Beatles' }
+    };
+    
+    const loadingState = {
+      results: [{ id: '1' }],
+      loading: true,
+      error: null,
+      searchTerm: 'Beatles'
+    };
+    
+    const result = searchReducer(loadingState, action);
+    
+    expect(result).toEqual({
+      results: [],
+      loading: false,
+      error: 'Network error',
+      searchTerm: 'Beatles'
+    });
+  });
+
+  test('should handle fetchSongs rejected without payload', () => {
+    const action = { 
+      type: fetchSongs.rejected.type,
+      meta: { arg: 'Beatles' }
+    };
+    
+    const result = searchReducer(initialState, action);
+    
+    expect(result.error).toBe('Error al buscar álbumes');
+  });
+});
+
+describe('Store Configuration', () => {
+  test('should create store with correct initial state', () => {
+    const store = configureStore({
+      reducer: {
+        library: libraryReducer,
+        search: searchReducer
+      }
+    });
+    
+    const state = store.getState();
+    
+    expect(state).toEqual({
+      library: [],
+      search: {
+        results: [],
+        loading: false,
+        error: null,
+        searchTerm: ''
+      }
+    });
+  });
+
+  test('should handle complex state updates', () => {
+    const store = configureStore({
+      reducer: {
+        library: libraryReducer,
+        search: searchReducer
+      }
+    });
+    
+    const mockSong = {
+      idAlbum: '1',
+      strAlbum: 'Test Album',
+      strArtist: 'Test Artist'
+    };
+    
+    // Agregar canción a biblioteca
+    store.dispatch(addSong(mockSong));
+    
+    // Simular búsqueda exitosa
+    const searchAction = {
+      type: fetchSongs.fulfilled.type,
+      payload: { album: [mockSong] },
+      meta: { arg: 'Test Artist' }
+    };
+    store.dispatch(searchAction);
+    
+    const finalState = store.getState();
+    
+    expect(finalState.library).toHaveLength(1);
+    expect(finalState.library[0]).toEqual(mockSong);
+    expect(finalState.search.results).toHaveLength(1);
+    expect(finalState.search.loading).toBe(false);
+    expect(finalState.search.searchTerm).toBe('Test Artist');
+  });
+});

@@ -1,0 +1,88 @@
+// src/tests/Header.test.js
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import { BrowserRouter } from 'react-router-dom';
+import { ThemeProvider } from 'styled-components';
+import Header from '../components/Header/Header';
+import theme from '../styles/theme';
+
+// Componente wrapper para proveer contextos necesarios
+const HeaderWrapper = ({ children }) => (
+  <BrowserRouter>
+    <ThemeProvider theme={theme}>
+      {children}
+    </ThemeProvider>
+  </BrowserRouter>
+);
+
+describe('Header Component', () => {
+  test('renders the main title correctly', () => {
+    render(
+      <HeaderWrapper>
+        <Header />
+      </HeaderWrapper>
+    );
+    
+    const mainTitle = screen.getByText('Mi reproductor de música');
+    expect(mainTitle).toBeInTheDocument();
+  });
+
+  test('renders navigation links correctly', () => {
+    render(
+      <HeaderWrapper>
+        <Header />
+      </HeaderWrapper>
+    );
+    
+    const homeLink = screen.getByText('Inicio');
+    const libraryLink = screen.getByText('Mi Biblioteca');
+    
+    expect(homeLink).toBeInTheDocument();
+    expect(libraryLink).toBeInTheDocument();
+  });
+
+  test('renders logo image correctly', () => {
+    render(
+      <HeaderWrapper>
+        <Header />
+      </HeaderWrapper>
+    );
+    
+    const logo = screen.getByAltText('Logo');
+    expect(logo).toBeInTheDocument();
+    expect(logo).toHaveAttribute('src', 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/Youtube_Music_icon.svg/512px-Youtube_Music_icon.svg.png');
+  });
+
+  test('navigation links have correct href attributes', () => {
+    render(
+      <HeaderWrapper>
+        <Header />
+      </HeaderWrapper>
+    );
+    
+    const homeLink = screen.getByText('Inicio');
+    const libraryLink = screen.getByText('Mi Biblioteca');
+    
+    expect(homeLink.closest('a')).toHaveAttribute('href', '/');
+    expect(libraryLink.closest('a')).toHaveAttribute('href', '/library');
+  });
+
+  test('does not render additional unexpected content', () => {
+    const { container } = render(
+      <HeaderWrapper>
+        <Header />
+      </HeaderWrapper>
+    );
+    
+    // Verificar que solo tiene los elementos esperados
+    const header = container.querySelector('header');
+    expect(header).toBeInTheDocument();
+    
+    // No debe haber elementos de formulario o botones adicionales
+    const buttons = container.querySelectorAll('button');
+    const forms = container.querySelectorAll('form');
+    
+    expect(buttons).toHaveLength(0);
+    expect(forms).toHaveLength(0);
+  });
+});
